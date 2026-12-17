@@ -218,7 +218,49 @@ class RecurringTransaction::OccurrenceGeneratorTest < ActiveSupport::TestCase
       @series.save!
 
       october = @series.recurring_occurrences.reload.where(due_on: Date.new(2026, 10, 1)..Date.new(2026, 10, 31))
-      assert_equal [ Date.new(2026, 10, 6) ], october.pluck(:due_on)
+      assert_equal [ Date.new(2026, 10, 5) ], october.pluck(:due_on)
+    end
+  end
+
+  test "a due-day edit re-dates an overdue unpaid row to the new date instead of swallowing it" do
+    travel_to Date.new(2026, 12, 17) do
+      @series.update!(expected_day_of_month: 10)
+      overdue = @series.recurring_occurrences.reload.find_by!(due_on: Date.new(2026, 12, 10))
+
+      @series.update!(expected_day_of_month: 15)
+
+      assert_equal Date.new(2026, 12, 15), overdue.reload.due_on
+      assert_equal 1, @series.recurring_occurrences.where(due_on: Date.new(2026, 12, 1)..Date.new(2026, 12, 31)).count
+    end
+  end
+
+  test "a moved biweekly anchor re-dates the overdue unpaid row" do
+    travel_to Date.new(2026, 12, 17) do
+      @series.update!(anchor_date: Date.new(2026, 11, 26))
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "biweekly", weekday: 4)
+      @series.save!
+      overdue = @series.recurring_occurrences.find_or_create_by!(
+        original_due_on: Date.new(2026, 12, 10), due_on: Date.new(2026, 12, 10),
+        family_id: @series.family_id, currency: @series.currency, status: "scheduled"
+      )
+
+      @series.anchor_date = Date.new(2026, 12, 6)
+      RecurringTransaction::FrequencyPreset.apply(@series, preset: "biweekly", weekday: 0)
+      @series.save!
+
+      assert_equal Date.new(2026, 12, 6), overdue.reload.due_on
+    end
+  end
+
+  test "a snoozed overdue row is not re-dated by a schedule edit" do
+    travel_to Date.new(2026, 12, 17) do
+      @series.update!(expected_day_of_month: 10)
+      row = @series.recurring_occurrences.reload.find_by!(due_on: Date.new(2026, 12, 10))
+      row.update!(snoozed_until: Date.new(2026, 12, 20))
+
+      @series.update!(expected_day_of_month: 15)
+
+      assert_equal Date.new(2026, 12, 10), row.reload.due_on
     end
   end
 

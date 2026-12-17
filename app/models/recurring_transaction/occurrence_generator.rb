@@ -22,18 +22,7 @@ class RecurringTransaction
       return 0 unless series.active?
 
       schedule = series.schedule
-      from = schedule.cycle_for(Date.current)&.begin || Date.current
-
-      # A declared bill's anchor is its first obligation, so the cycle lookback
-      # must not fabricate a previous-cycle debt. Auto-detected series keep the
-      # cycle start, since their history predates the row.
-      from = [ from, series.anchor_date ].compact.max if series.manual?
-
-      # A one-payment plan's only date can already be past. The clamp above
-      # refuses to look behind today, which would drop that only occurrence.
-      if single_payment? && series.anchor_date
-        from = [ from, series.anchor_date ].min
-      end
+      from = window_start(schedule)
 
       through ||= default_horizon(schedule)
 
@@ -50,6 +39,7 @@ class RecurringTransaction
       doomed = doomed.or(removable.where(original_due_on: single_payment_moved_from)) if single_payment_moved_from
 
       doomed.delete_all
+      redate_stale_unpaid!(removable)
 
       generate!(through: through)
     end
@@ -63,6 +53,44 @@ class RecurringTransaction
     end
 
     private
+      def window_start(schedule)
+        from = schedule.cycle_for(Date.current)&.begin || Date.current
+
+        # A declared bill's anchor is its first obligation, so the cycle lookback
+        # must not fabricate a previous-cycle debt. Auto-detected series keep the
+        # cycle start, since their history predates the row.
+        from = [ from, series.anchor_date ].compact.max if series.manual?
+
+        # A one-payment plan's only date can already be past. The clamp above
+        # refuses to look behind today, which would drop that only occurrence.
+        from = [ from, series.anchor_date ].min if single_payment? && series.anchor_date
+        from
+      end
+
+      # An unpaid, unsnoozed past-due row from the previous rule would otherwise
+      # stand in for the new date and make the edit look ignored. Move it to the
+      # nearest new date within half a cycle instead, one row per date.
+      def redate_stale_unpaid!(removable)
+        return if single_payment? || !series.active?
+
+        schedule = series.schedule
+        reach = half_cycle(schedule)
+        taken = series.recurring_occurrences.pluck(:original_due_on).to_set
+        pairs = schedule.occurrence_pairs_between(window_start(schedule), default_horizon(schedule))
+
+        removable.where("due_on < ?", Date.current).where(snoozed_until: nil).order(:due_on).each do |row|
+          next if pairs.any? { |p| p.original_due_on == row.original_due_on }
+
+          pair = pairs.reject { |p| taken.include?(p.original_due_on) }
+                      .select { |p| (row.due_on - p.due_on).abs <= reach }
+                      .min_by { |p| [ (row.due_on - p.due_on).abs, p.due_on ] }
+          next unless pair
+
+          row.update!(due_on: pair.due_on, original_due_on: pair.original_due_on)
+          taken << pair.original_due_on
+        end
+      end
+
       def single_payment?
         series.ends_after_count? && series.end_after_count == 1
       end
