@@ -8,6 +8,9 @@ class Account::CashFlowForecastTest < ActiveSupport::TestCase
     @family = families(:dylan_family)
     @user = users(:family_admin)
     @account = accounts(:depository)
+    # Fixture entries are dated relative to the real clock, so after travel_to
+    # they can land in the forecast's future and change every figure.
+    @account.entries.destroy_all
     @family.recurring_transactions.destroy_all
     @account.update_columns(balance: 1000)
   end
