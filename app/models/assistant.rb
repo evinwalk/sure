@@ -30,6 +30,7 @@ module Assistant
     Function::GetBillDetails,
     Function::GetPaycheckPlan,
     Function::GetCashFlowForecast,
+    Function::GetCreditCardInterestProjection,
     Function::GetBillAudit,
     Function::CreateBill,
     Function::UpdateBill,
