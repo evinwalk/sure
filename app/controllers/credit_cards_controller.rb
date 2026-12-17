@@ -27,7 +27,27 @@ class CreditCardsController < ApplicationController
     end
   end
 
+  # The Overview's "interest if you pay" panel. Read-only; renders just the
+  # Turbo Frame the tab lazy-loads and re-targets from its own form.
+  def interest_projection
+    set_account
+    card = @account.credit_card
+    amount = BigDecimal(params[:payment_amount].to_s, exception: false) || default_payment_amount(card)
+    date = Date.iso8601(params[:payment_date].to_s) rescue nil
+
+    scenarios = CreditCard::InterestProjection.scenarios(card, payment_amount: amount, payment_date: date)
+    payoff = CreditCard::InterestProjection.new(card).payoff_at(monthly_payment: amount) if amount
+    render partial: "credit_cards/interest_projection",
+           locals: { account: @account, scenarios: scenarios, payoff: payoff, amount: amount, date: date || scenarios.first.due_date }
+  end
+
   private
+    # What the cardholder has already scheduled, else clearing the statement.
+    def default_payment_amount(card)
+      summary = card.statement_summary(viewer: Current.user)
+      summary&.scheduled_payment&.payment&.amount || summary&.remaining&.amount
+    end
+
     def update_enable_banking_settings
       eb_params = params.permit(account: { enable_banking: [ :treat_balance_as_available_credit ] })
         .dig(:account, :enable_banking)
