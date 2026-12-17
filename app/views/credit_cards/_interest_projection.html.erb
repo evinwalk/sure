@@ -1,0 +1,52 @@
+<%# locals: (account:, scenarios:, payoff:, amount:, date:) %>
+
+<%# An estimate for a chosen payment. When the APR, statement dates or balance
+    are missing the engine returns no interest at all, so this asks for them
+    rather than printing a zero. %>
+<% estimable = scenarios.any? { |scenario| scenario.projected_interest } %>
+<% money = ->(value) { value && format_money(Money.new(value, account.currency)) } %>
+
+<%= turbo_frame_tag "interest_projection" do %>
+  <div class="bg-container rounded-xl shadow-border-xs p-4 space-y-4">
+    <h3 class="text-sm font-medium text-primary"><%= t(".title") %></h3>
+
+    <% if estimable %>
+      <%= styled_form_with url: interest_projection_credit_card_path(account), method: :get, class: "flex flex-wrap items-end gap-2" do |form| %>
+        <%= form.number_field :payment_amount, label: t(".amount"), value: amount, min: 0, step: 0.01 %>
+        <%= form.date_field :payment_date, label: t(".date"), value: date %>
+        <%= form.submit t(".calculate") %>
+      <% end %>
+
+      <%= render DS::Table.new(rows: scenarios) do |table| %>
+        <% table.with_column(t(".scenario")) { |scenario| tag.span(t(".scenarios.#{scenario.scenario}"), data: { interest_scenario: true }) } %>
+        <% table.with_column(t(".payment"), numeric: true, class: "privacy-sensitive") { |scenario| money.call(scenario.payment_amount) || t(".unknown") } %>
+        <% table.with_column(t(".interest"), numeric: true, class: "privacy-sensitive") { |scenario| money.call(scenario.projected_interest) || t(".unknown") } %>
+        <% table.with_column(t(".grace_after")) { |scenario| scenario.grace_after ? t(".grace.#{scenario.grace_after}") : t(".unknown") } %>
+        <% table.with_column(t(".saved"), numeric: true, class: "privacy-sensitive") { |scenario| money.call(scenario.interest_saved_vs_minimum) || t(".unknown") } %>
+      <% end %>
+
+      <% if payoff&.never_pays_off %>
+        <p class="text-sm text-secondary privacy-sensitive"><%= t(".payoff_never", amount: money.call(amount)) %></p>
+      <% elsif payoff&.months %>
+        <p class="text-sm text-secondary privacy-sensitive">
+          <%= t(".payoff", amount: money.call(amount), count: payoff.months, interest: money.call(payoff.total_interest)) %>
+        </p>
+      <% end %>
+
+      <% assumptions = scenarios.flat_map(&:assumptions).uniq %>
+      <% if assumptions.any? %>
+        <ul class="list-disc pl-5 text-xs text-secondary space-y-1">
+          <% assumptions.each do |assumption| %>
+            <li><%= assumption %></li>
+          <% end %>
+        </ul>
+      <% end %>
+      <p class="text-xs text-subdued"><%= t(".estimate_note") %></p>
+    <% else %>
+      <%= render DS::Alert.new(variant: :info) do %>
+        <%= scenarios.flat_map(&:assumptions).uniq.join(" ") %>
+        <%= render DS::Link.new(text: t(".edit_card_details"), variant: "ghost", href: edit_credit_card_path(account), frame: :modal) %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

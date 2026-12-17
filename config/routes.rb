@@ -800,7 +800,9 @@ Rails.application.routes.draw do
     end
   end
   resources :vehicles, only: %i[new create edit update]
-  resources :credit_cards, only: %i[new create edit update]
+  resources :credit_cards, only: %i[new create edit update] do
+    get :interest_projection, on: :member
+  end
   resources :loans, only: %i[new create edit update]
   resources :cryptos, only: %i[new create edit update]
   resources :other_assets, only: %i[new create edit update]

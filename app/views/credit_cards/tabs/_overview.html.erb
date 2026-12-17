@@ -152,6 +152,8 @@
     </div>
   <% end %>
 
+  <%= turbo_frame_tag "interest_projection", src: interest_projection_credit_card_path(account), loading: :lazy, class: "mt-4 block" %>
+
   <div class="flex justify-center py-8">
     <%= render DS::Link.new(
       text: t(".edit_card_details"),

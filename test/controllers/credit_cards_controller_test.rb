@@ -565,6 +565,47 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_nil sophtron_account.reload.balance_sign_override
   end
 
+  test "interest projection renders the scenarios table inside its frame" do
+    @account.credit_card.update!(statement_close_day: 1, due_day: 25, apr: 18.25, minimum_payment: 100)
+
+    get interest_projection_credit_card_path(@account, payment_amount: 250)
+
+    assert_response :success
+    assert_select "turbo-frame#interest_projection" do
+      assert_select "form[method=get] input[name=payment_amount][value='250.0']"
+      assert_select "[data-interest-scenario]", 4
+    end
+  end
+
+  test "interest projection asks for the missing APR instead of showing zero" do
+    @account.credit_card.update!(statement_close_day: 1, due_day: 25, apr: nil)
+
+    get interest_projection_credit_card_path(@account)
+
+    assert_response :success
+    assert_select "turbo-frame#interest_projection" do
+      assert_select "[data-interest-scenario]", 0
+      assert_select "a[href=?]", edit_credit_card_path(@account)
+    end
+  end
+
+  test "the overview tab loads the interest panel lazily" do
+    @account.credit_card.update!(statement_close_day: 1, due_day: 25, apr: 18.25)
+
+    get account_path(@account)
+
+    assert_response :success
+    assert_select "turbo-frame#interest_projection[src=?][loading=lazy]", interest_projection_credit_card_path(@account)
+  end
+
+  test "interest projection is not available for an account the user cannot read" do
+    sign_in users(:family_member)
+
+    get interest_projection_credit_card_path(accounts(:connected))
+
+    assert_response :not_found
+  end
+
   private
     def create_linked_enable_banking_account
       enable_banking_item = EnableBankingItem.create!(

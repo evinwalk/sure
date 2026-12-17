@@ -2,6 +2,28 @@
 en:
   credit_cards:
     interest_projection:
+      title: Interest if you pay…
+      amount: Payment
+      date: On
+      calculate: Estimate
+      scenario: If you pay
+      payment: Payment
+      interest: Interest at next statement
+      grace_after: Grace period after
+      saved: Saved vs. minimum
+      unknown: "—"
+      edit_card_details: Edit card details
+      estimate_note: An estimate based on your recorded balances and APR, not what the issuer will charge.
+      payoff: "At %{amount}/month: paid off in %{count} months, %{interest} total interest."
+      payoff_never: "At %{amount}/month the balance never pays off, because it does not cover the monthly interest."
+      scenarios:
+        minimum: Minimum payment
+        statement: Statement balance
+        current: Current balance
+        custom: Your amount
+      grace:
+        active: Kept
+        lost: Lost
       assumptions:
         missing_apr: No APR is set on this card, so interest cannot be estimated.
         missing_cycle: The statement close day or due day is not set, so interest cannot be estimated.
