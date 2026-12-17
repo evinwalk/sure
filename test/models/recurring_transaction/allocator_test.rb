@@ -114,6 +114,18 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_equal "auto", @occurrence.closed_source
   end
 
+  test "a bill paid as two same-day debits closes once they add up to it" do
+    @rent.update!(amount: 464.85)
+
+    @allocator.allocate!(entry: entry_for(28.32))
+    assert @occurrence.reload.partially_paid?
+
+    @allocator.allocate!(entry: entry_for(436.53))
+
+    assert @occurrence.reload.paid?
+    assert_equal 0, @occurrence.remaining_amount
+  end
+
   test "1850 of 2000 stays partially paid, never paid" do
     # The Check Mode regression: tolerance-close must not apply to
     # accumulated partials.
