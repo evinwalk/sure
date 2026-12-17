@@ -444,7 +444,8 @@ class RecurringTransaction
         occurrences_by_series = occurrences.group_by(&:recurring_transaction_id)
         earliest_due = occurrences_by_series.transform_values { |list| list.map(&:effective_due_on).min }
 
-        candidates = entries_for(occurrences, include_closed_window).flat_map do |entry|
+        entries = entries_for(occurrences, include_closed_window)
+        candidates = entries.flat_map do |entry|
           next [] if allocated_entry_ids.include?(entry.id)
 
           occurrences_by_series.flat_map do |series_id, series_occurrences|
@@ -470,7 +471,50 @@ class RecurringTransaction
           end
         end
 
-        candidates
+        candidates + first_match_candidates(open_only(occurrences), entries, rejected, allocated_entry_ids)
+      end
+
+      def open_only(occurrences)
+        occurrences.select(&:scheduled?)
+      end
+
+      # A declared expense bill has no merchant and a name the bank never
+      # prints, so it cannot match until a payment is attached by hand. When one
+      # entry on its account fits an open occurrence by sign, amount band and
+      # window, and nothing else does (neither another entry for that
+      # occurrence nor another occurrence for that entry), offer it as a
+      # suggestion. Income is excluded: its suggestions have no review queue.
+      # Confirming it learns the name (Allocator#confirm_suggestion!).
+      def first_match_candidates(occurrences, entries, rejected, allocated_entry_ids)
+        eligible = occurrences.select { |occurrence| first_match_eligible?(occurrence.recurring_transaction) }
+        return [] if eligible.empty?
+
+        free = entries.reject { |entry| allocated_entry_ids.include?(entry.id) || entry.entryable.transfer? }
+        pairs = eligible.flat_map do |occurrence|
+          series = occurrence.recurring_transaction
+          free.filter_map do |entry|
+            next if rejected.include?([ series.id, entry.id ])
+            next unless entry.account_id == series.account_id && entry.currency == series.currency
+            next unless series.amount.positive? == entry.amount.positive?
+            next unless within_window?(occurrence, entry)
+            next if identity_matches?(series, entry)
+            next unless (amount = amount_score(series, expected_for(occurrence), entry.amount.abs))
+
+            [ occurrence, entry, { first_match: true, amount: amount, date: date_score(occurrence, entry.date), account: 0.10 } ]
+          end
+        end
+
+        pairs.select do |occurrence, entry, _signals|
+          pairs.count { |other, _, _| other.id == occurrence.id } == 1 && pairs.count { |_, other, _| other.id == entry.id } == 1
+        end.map do |occurrence, entry, signals|
+          Candidate.new(occurrence: occurrence, entry: entry, confidence: HIGH_TIER, signals: signals)
+        end
+      end
+
+      def first_match_eligible?(series)
+        series.manual? && series.merchant_id.blank? && series.name.present? && series.account_id.present? &&
+          !series.typed_income? && !series.transfer? && series.bank_reference.nil? &&
+          Array(series.matcher_hints.to_h["name_aliases"]).empty?
       end
 
       # Within one series an entry pairs only with its nearest open occurrence.

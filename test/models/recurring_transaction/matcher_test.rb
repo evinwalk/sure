@@ -196,6 +196,65 @@ class RecurringTransaction::MatcherTest < ActiveSupport::TestCase
 
   # The payment review queue is where suggestions land, and income review has
   # no home there: a paycheck is not a bill anyone needs to approve paying.
+  # A declared bill's name shares nothing with the bank text, so it never
+  # matches until a payment is attached by hand. One unmistakable payment is
+  # offered for review instead, and confirming it teaches the name.
+  test "a declared bill that never matched gets its only plausible payment suggested" do
+    series = create_series(name: "Mortgage (via Bilt)", amount: 1500, day_offset: -2)
+    occurrence = first_occurrence(series)
+    create_entry(amount: 1500, date: Date.current - 2, name: "BILT CARD HOUSING")
+
+    @matcher.run!
+
+    allocation = occurrence.allocations.sole
+    assert allocation.allocation_suggested?
+    assert occurrence.reload.scheduled?, "a suggestion never closes the bill"
+
+    RecurringTransaction::Allocator.new(occurrence).confirm_suggestion!(allocation)
+    assert_includes series.reload.matcher_hints["name_aliases"].to_a, "BILT CARD HOUSING"
+  end
+
+  test "two plausible payments for a never-matched declared bill suggest nothing" do
+    series = create_series(name: "Mortgage (via Bilt)", amount: 1500, day_offset: -2)
+    create_entry(amount: 1500, date: Date.current - 2, name: "BILT CARD HOUSING")
+    create_entry(amount: 1498, date: Date.current - 1, name: "SOMETHING ELSE")
+
+    @matcher.run!
+
+    assert_equal 0, first_occurrence(series).allocations.count
+  end
+
+  test "a bill that already learned a name keeps its current behaviour" do
+    series = create_series(name: "Mortgage (via Bilt)", amount: 1500, day_offset: -2,
+                           hints: { "name_aliases" => [ "BILT CARD HOUSING" ] })
+    create_entry(amount: 1500, date: Date.current - 2, name: "UNRELATED PAYEE")
+
+    @matcher.run!
+
+    assert_equal 0, first_occurrence(series).allocations.count
+  end
+
+  test "a first-match suggestion that was rejected is not offered again" do
+    series = create_series(name: "Mortgage (via Bilt)", amount: 1500, day_offset: -2)
+    occurrence = first_occurrence(series)
+    create_entry(amount: 1500, date: Date.current - 2, name: "BILT CARD HOUSING")
+
+    @matcher.run!
+    RecurringTransaction::Allocator.new(occurrence).reject_suggestion!(occurrence.allocations.sole)
+
+    assert_equal 0, @matcher.run!
+    assert_equal 0, occurrence.reload.allocations.count
+  end
+
+  test "an income series is not offered a first-match suggestion" do
+    series = create_series(name: "Dark Wolf pay", amount: -3200, day_offset: -2, bill_type: "income")
+    create_entry(amount: -3209.98, date: Date.current - 3, name: "DARK WOLF SOLUTI DEPOSIT")
+
+    @matcher.run!
+
+    assert_equal 0, first_occurrence(series).allocations.count
+  end
+
   test "an income series never suggests, while the same shape on a bill does" do
     income = create_series(name: "ACME PAYROLL", amount: -1840, day_offset: -7, bill_type: "income")
     bill = create_series(name: "CITY WATER", amount: 80, day_offset: -7)
