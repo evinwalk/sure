@@ -9,7 +9,7 @@ class PlaidAccount::Liabilities::CreditProcessor
     import_adapter.update_accountable_attributes(
       attributes: {
         minimum_payment: credit_data.dig("minimum_payment_amount"),
-        apr: credit_data.dig("aprs", 0, "apr_percentage")
+        apr: purchase_apr
       }.merge(statement_cycle_attributes),
       source: "plaid"
     )
@@ -28,6 +28,13 @@ class PlaidAccount::Liabilities::CreditProcessor
 
     def credit_data
       plaid_account.raw_liabilities_payload["credit"]
+    end
+
+    # Plaid lists several APRs (cash, balance transfer, special); only the
+    # purchase APR is what a card's statement balance accrues at.
+    def purchase_apr
+      aprs = Array(credit_data["aprs"])
+      (aprs.find { |apr| apr["apr_type"] == "purchase_apr" } || aprs.first)&.dig("apr_percentage")
     end
 
     def statement_cycle_attributes
