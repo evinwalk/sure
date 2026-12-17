@@ -1,6 +1,16 @@
 ---
 en:
   credit_cards:
+    interest_projection:
+      assumptions:
+        missing_apr: No APR is set on this card, so interest cannot be estimated.
+        missing_cycle: The statement close day or due day is not set, so interest cannot be estimated.
+        unknown_balance: The statement balance is not known yet, so interest cannot be estimated.
+        no_payment_amount: No payment amount is available for this scenario.
+        payment_date_adjusted: "The payment date was moved to %{date} to fall inside the current statement cycle."
+        projected_purchases: "Includes %{amount} of expected purchases, spread evenly over the rest of the cycle."
+        grace_inferred: "Grace period assumed %{status} from whether the previous statement was paid in full by its due date."
+        grace_unknown: The previous statement's balance is unknown, so the grace period is assumed lost.
     due:
       in_days:
         zero: Due today
