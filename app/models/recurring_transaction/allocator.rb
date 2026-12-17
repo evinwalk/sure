@@ -212,6 +212,8 @@ class RecurringTransaction
           # confirmation of a confirmed one must not categorize it later.
           first_confirmation = allocation.reload.allocation_suggested?
           allocation.update!(state: "confirmed", source: "user_confirmed")
+          # A first-match suggestion exists to teach the bill its bank name.
+          learn_from_manual_attach!(allocation) if first_confirmation && allocation.match_signals.to_h["first_match"]
           apply_bill_category!(allocation.entry) if categorize && first_confirmation
           refresh_close_state!
         end
