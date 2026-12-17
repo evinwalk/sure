@@ -28,6 +28,21 @@ class PlaidAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCase
     assert_equal 15.0, @plaid_account.current_account.credit_card.apr
   end
 
+  test "stores the purchase APR even when another APR type is listed first" do
+    process_credit(aprs: [
+      { apr_type: "cash_apr", apr_percentage: 29.9 },
+      { apr_type: "purchase_apr", apr_percentage: 19.9 }
+    ])
+
+    assert_equal 19.9, @plaid_account.current_account.credit_card.apr
+  end
+
+  test "falls back to the first APR when none is a purchase APR" do
+    process_credit(aprs: [ { apr_type: "cash_apr", apr_percentage: 29.9 } ])
+
+    assert_equal 29.9, @plaid_account.current_account.credit_card.apr
+  end
+
   test "does nothing when liability data absent" do
     @plaid_account.update!(raw_liabilities_payload: {})
     processor = PlaidAccount::Liabilities::CreditProcessor.new(@plaid_account)
