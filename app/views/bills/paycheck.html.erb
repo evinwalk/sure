@@ -25,6 +25,17 @@
     <%= render "bills/paycheck_income" %>
   <% end %>
 
+  <%# Past grace and not counted as due: unpaid and paid-but-unmatched look the
+      same here, so the user is asked to mark paid or attach the payment. %>
+  <% if @overdue_unconfirmed.any? %>
+    <div class="rounded-xl bg-surface-inset p-1" data-overdue-unconfirmed>
+      <%= render "bills/occurrence_section",
+                 title: t(".overdue_unconfirmed.title"),
+                 occurrences: @overdue_unconfirmed.map(&:occurrence),
+                 meta: t(".overdue_unconfirmed.total", amount: format_money(@overdue_unconfirmed_total)) %>
+    </div>
+  <% end %>
+
   <% if @plan.nil? %>
     <div class="bg-container rounded-xl shadow-border-xs p-4">
       <%= render DS::EmptyState.new(

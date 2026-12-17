@@ -10,6 +10,11 @@ class RecurringTransaction
     # pre-converted to the family currency so no view has to convert money.
     Item = Data.define(:occurrence, :share, :remaining_total, :due_in_period)
 
+    # An open occurrence past its grace period that no payment has closed. The
+    # plan cannot tell "unpaid" from "paid but never matched", so it lists these
+    # for the user to attach a payment or mark paid, rather than as due now.
+    OverdueItem = Data.define(:occurrence, :remaining)
+
     Period = Data.define(
       :starts_on, :ends_on, :income, :income_sources, :items,
       :due_total, :reserved_total, :obligation_total, :remaining, :leading, :final,
@@ -70,12 +75,17 @@ class RecurringTransaction
       end
     end
 
-    attr_reader :family, :user, :unconvertible_count
+    attr_reader :family, :user, :unconvertible_count, :overdue_unconfirmed
 
     def initialize(family, user:)
       @family = family
       @user = user
       @unconvertible_count = 0
+      @overdue_unconfirmed = []
+    end
+
+    def overdue_unconfirmed_total
+      overdue_unconfirmed.sum(&:remaining)
     end
 
     # nil when no income schedule is declared (the view prompts for one).
@@ -197,14 +207,21 @@ class RecurringTransaction
         occurrences = open_payable_occurrences(periods.last[:ends_on])
                         .sort_by { |occurrence| [ occurrence.effective_due_on, occurrence.id ] }
 
+        # Past grace is the same line the cash-flow forecast draws.
+        overdue, occurrences = occurrences.partition { |occurrence| occurrence.derived_state == :overdue }
+        @overdue_unconfirmed = overdue.filter_map do |occurrence|
+          remaining = to_family_currency(occurrence.remaining_amount_money)
+          OverdueItem.new(occurrence: occurrence, remaining: remaining) if remaining.positive?
+        end
+
         occurrences.each do |occurrence|
           remaining = to_family_currency(occurrence.remaining_amount_money)
           next unless remaining.positive?
 
           # A snoozed bill falls due on the date it was snoozed to, the one the
-          # overview's pay-period markers file it under. A past-due open
-          # occurrence still needs paying; it lands whole in the leading
-          # window, since every share of it is already owed.
+          # overview's pay-period markers file it under. A bill still within
+          # its grace period lands whole in the leading window, since every
+          # share of it is already owed.
           effective_due = [ occurrence.effective_due_on, periods.first[:starts_on] ].max
           home = periods.index { |period| effective_due.between?(period[:starts_on], period[:ends_on]) }
           next if home.nil?

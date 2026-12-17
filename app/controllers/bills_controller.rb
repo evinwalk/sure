@@ -207,6 +207,8 @@ class BillsController < ApplicationController
       # An empty plan (no periods to spread anything across) renders as no plan.
       @plan = planner.plan.presence
       @plan_unconvertible = planner.unconvertible_count
+      @overdue_unconfirmed = planner.overdue_unconfirmed
+      @overdue_unconfirmed_total = Money.new(planner.overdue_unconfirmed_total, Current.family.currency)
 
       @income_series = Current.family.recurring_transactions
                               .accessible_by(Current.user)

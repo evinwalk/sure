@@ -64,10 +64,33 @@ class Assistant::Function::GetPaycheckPlan < Assistant::Function
       family_currency: family.currency,
       unconvertible_count: planner.unconvertible_count,
       periods: periods.map { |period| serialize_period(period) }
-    }.merge(unconfirmed_exclusion)
+    }.merge(unconfirmed_exclusion).merge(overdue_unconfirmed(planner))
   end
 
   private
+    # Past grace, so not counted as due now: unpaid or paid-but-unmatched cannot
+    # be told apart here. Say so, so the user marks them paid or attaches the payment.
+    def overdue_unconfirmed(planner)
+      items = planner.overdue_unconfirmed
+      return {} if items.empty?
+
+      {
+        overdue_unconfirmed: {
+          count: items.size,
+          total: fmt(planner.overdue_unconfirmed_total),
+          note: "#{items.size} bills look overdue and are NOT counted in the due figures. " \
+                "Tell the user to mark them paid or attach the payment if they were already paid.",
+          bills: items.map do |item|
+            {
+              name: item.occurrence.recurring_transaction.display_name,
+              due_on: item.occurrence.due_on.iso8601,
+              remaining: fmt(item.remaining)
+            }
+          end
+        }
+      }
+    end
+
     # The planner counts confirmed series only, which is the right call: a
     # detection nobody has acknowledged is not yet an obligation. But every
     # figure here is spending headroom, so dropping them without a word makes

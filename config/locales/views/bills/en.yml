@@ -158,6 +158,9 @@ en:
       before_next_paycheck: Before your next paycheck
       due_before_date: "%{amount} due before %{date}"
     paycheck:
+      overdue_unconfirmed:
+        title: Looks overdue, not counted as due
+        total: "%{amount} not in the plan. Mark paid or attach the payment."
       unconvertible:
         one: "1 obligation is not included, no exchange rate available"
         other: "%{count} obligations are not included, no exchange rate available"
