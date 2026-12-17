@@ -377,6 +377,20 @@ class RecurringTransaction::PaycheckPlannerTest < ActiveSupport::TestCase
     assert_includes plan.first.items, shares.first, "and it belongs to the leading window"
   end
 
+  test "an unmatched occurrence past its grace is listed as overdue, not counted as due now" do
+    create_series(name: "Paycheck", amount: -1840, due: Date.current + 7, preset: "weekly", income: true)
+    create_series(name: "Power", amount: 120, due: Date.current - 3)
+    stale = create_series(name: "Mortgage", amount: 2000, due: Date.current - 10)
+
+    planner = Planner.new(@family, user: @user)
+    plan = planner.plan(periods_limit: 2)
+
+    assert_equal 120, plan.first.due_total
+    assert_equal [ stale.id ], planner.overdue_unconfirmed.map { |item| item.occurrence.recurring_transaction_id }
+    assert_equal 2000, planner.overdue_unconfirmed.first.remaining
+    assert_equal 2000, planner.overdue_unconfirmed_total
+  end
+
   # Snoozing moves the day a bill falls due, and the overview's pay-period
   # markers already file a snoozed bill under the paycheck its new date lands
   # in. The plan kept the old date, so a bill snoozed past payday stayed owed

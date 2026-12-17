@@ -50,6 +50,31 @@ class Assistant::Function::GetPaycheckPlanTest < ActiveSupport::TestCase
     assert period_with_rent[:safe_after_bills].present?
   end
 
+  test "bills past their grace are reported as overdue_unconfirmed, not as due" do
+    payday = Date.current + 3
+    @family.recurring_transactions.create!(
+      name: "Paycheck", account: accounts(:depository), amount: -1200,
+      currency: "USD", bill_type: "income", manual: true,
+      expected_day_of_month: payday.day, anchor_date: payday,
+      last_occurrence_date: payday, next_expected_date: payday, status: "active"
+    )
+    old = Date.current - 10
+    @family.recurring_transactions.create!(
+      name: "Mortgage", account: accounts(:depository), amount: 2000,
+      currency: "USD", bill_type: "bill", manual: true,
+      expected_day_of_month: old.day, anchor_date: old,
+      last_occurrence_date: old, next_expected_date: old, status: "active"
+    )
+
+    result = call_tool("periods_limit" => 2)
+
+    assert_equal 1, result[:overdue_unconfirmed][:count]
+    assert_equal "Mortgage", result[:overdue_unconfirmed][:bills].first[:name]
+    assert_equal Money.new(2000, "USD").format, result[:overdue_unconfirmed][:total]
+    assert_includes result[:overdue_unconfirmed][:note], "mark"
+    assert result[:periods].none? { |period| period[:bills_due].any? { |bill| bill[:due_on] == old.iso8601 } }
+  end
+
   # A lone materialized paycheck landing today yields an empty plan; the tool
   # answers with its guidance instead of raising on the missing periods.
   test "a lone paycheck landing today returns guidance rather than raising" do

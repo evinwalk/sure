@@ -2960,9 +2960,9 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # Keyed on the occurrence's own overdue? (grace included), not on a raw
-  # past date: the row inside its grace is what tells the two apart.
-  test "only an occurrence past its grace is marked overdue" do
+  # Keyed on the occurrence's own overdue? (grace included): a row past its
+  # grace leaves the plan's due figures and is listed above the periods instead.
+  test "an occurrence past its grace is listed as overdue and left out of the bridge" do
     travel_to Date.current.beginning_of_month + 14.days
 
     @family.accounts.where(accountable_type: "Depository").update_all(balance: 5_000)
@@ -2975,12 +2975,10 @@ class BillsControllerTest < ActionDispatch::IntegrationTest
     get bills_url(view: "paycheck")
 
     assert_response :success
-    assert_select "[data-paycheck-bridge] [data-paycheck-item]", 3
-    assert_select "[data-paycheck-overdue]", 1,
-      "one row is past its grace; the in-grace, upcoming and next-period rows are not overdue"
-    assert_select "[data-paycheck-bridge] [data-paycheck-item]", text: /Late Gym/ do
-      assert_select "[data-paycheck-overdue]", text: I18n.t("bills.paycheck.item_overdue")
-    end
+    assert_select "[data-paycheck-bridge] [data-paycheck-item]", 2
+    assert_select "[data-paycheck-bridge] [data-paycheck-item]", text: /Late Gym/, count: 0
+    assert_select "[data-overdue-unconfirmed]", text: /Late Gym/
+    assert_select "[data-overdue-unconfirmed]", text: /Grace Water/, count: 0
   end
 
   test "the covered bridge lists five bills and folds the rest away" do
