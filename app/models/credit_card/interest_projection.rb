@@ -3,8 +3,8 @@
 # each day of the open cycle accrues balance x APR / 365, and a statement paid
 # in full by its due date under an active grace period accrues nothing.
 #
-# An estimate, not a statement: fees, promotional APRs and an issuer's own
-# rounding are not modelled. Anything guessed or missing is listed in
+# An estimate, not a statement: fees, balance-transfer APRs and an issuer's own
+# rounding are not modelled; an intro APR steps up on its expiry date. Anything guessed or missing is listed in
 # `assumptions`, and missing data yields a nil interest, never zero.
 class CreditCard::InterestProjection
   SCENARIOS = %i[minimum statement current custom].freeze
@@ -61,7 +61,7 @@ class CreditCard::InterestProjection
 
     Result.new(
       scenario: scenario, currency: currency, closed_balance: closed, current_balance: current_balance,
-      payment_amount: amount, payment_date: date, due_date: due_date, next_close: next_close, apr: @card.apr,
+      payment_amount: amount, payment_date: date, due_date: due_date, next_close: next_close, apr: @card.effective_apr(on: @as_of),
       grace_before: grace_before, grace_after: paid_in_full ? :active : :lost,
       projected_interest: interest.round(2), interest_saved_vs_minimum: nil, assumptions: assumptions
     )
@@ -74,14 +74,15 @@ class CreditCard::InterestProjection
 
     payment = monthly_payment.to_d
     balance = current_balance
-    rate = @card.apr.to_d / 100 / 12
+    # The rate the card settles at, past any intro period.
+    final_rate = monthly_rate(@as_of.next_year(100))
     return Payoff.new(0, BigDecimal(0), false, assumptions) unless balance.positive?
-    return Payoff.new(nil, nil, true, assumptions) if payment <= balance * rate
+    return Payoff.new(nil, nil, true, assumptions) if payment <= balance * final_rate
 
     months = 0
     total_interest = BigDecimal(0)
     while balance.positive? && months < MAX_PAYOFF_MONTHS
-      interest = balance * rate
+      interest = balance * monthly_rate(@as_of >> months)
       total_interest += interest
       balance = balance + interest - payment
       months += 1
@@ -95,7 +96,7 @@ class CreditCard::InterestProjection
     return nil unless ready?([])
 
     case scenario
-    when :minimum then @card.minimum_payment && [ @card.minimum_payment.to_d, [ closed - posted_payments_through(@as_of), 0 ].max ].min
+    when :minimum then minimum_due && [ minimum_due, [ closed - posted_payments_through(@as_of), 0 ].max ].min
     when :statement then [ closed - posted_payments_through(@as_of), 0 ].max
     when :current then [ current_balance, 0 ].max
     end
@@ -112,7 +113,7 @@ class CreditCard::InterestProjection
 
     # False, with the reasons appended, when there is not enough to estimate.
     def ready?(assumptions)
-      assumptions << t(:missing_apr) if @card.apr.blank?
+      assumptions << t(:missing_apr) if [ @as_of, @as_of.next_year(100) ].any? { |date| @card.effective_apr(on: date).blank? }
       assumptions << t(:missing_cycle) unless @card.statement_cycle_configured? && @card.due_day.present?
       return false if assumptions.any?
 
@@ -123,9 +124,18 @@ class CreditCard::InterestProjection
     def unavailable(scenario, payment_amount, payment_date, assumptions)
       Result.new(
         scenario: scenario, currency: currency, closed_balance: nil, current_balance: nil, payment_amount: payment_amount,
-        payment_date: payment_date, due_date: nil, next_close: nil, apr: @card.apr, grace_before: nil, grace_after: nil,
+        payment_date: payment_date, due_date: nil, next_close: nil, apr: @card.effective_apr(on: @as_of), grace_before: nil, grace_after: nil,
         projected_interest: nil, interest_saved_vs_minimum: nil, assumptions: assumptions
       )
+    end
+
+    def monthly_rate(date) = @card.effective_apr(on: date).to_d / 100 / 12
+
+    # Upstream's rule: a percentage of the statement, or the stored figure.
+    def minimum_due
+      return @card.minimum_payment&.to_d unless closed.positive?
+
+      @card.minimum_payment_for(Money.new(closed, currency), as_of: @as_of)&.amount&.to_d
     end
 
     def last_close = @last_close ||= @card.last_statement_close_date(as_of: @as_of)
@@ -169,7 +179,6 @@ class CreditCard::InterestProjection
     end
 
     def accrued_interest(payment, payment_date)
-      rate = @card.apr.to_d / 100 / 365
       days_left = (next_close - @as_of).to_i
       daily_purchases = @expected_purchases / days_left
       balance = closed
@@ -178,7 +187,7 @@ class CreditCard::InterestProjection
         balance += flows.fetch(day, 0)
         balance += daily_purchases if day > @as_of
         balance -= payment if day == payment_date
-        [ balance, 0 ].max * rate
+        [ balance, 0 ].max * @card.effective_apr(on: day).to_d / 100 / 365
       end
     end
 
