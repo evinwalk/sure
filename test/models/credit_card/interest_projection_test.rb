@@ -117,6 +117,24 @@ class CreditCard::InterestProjectionTest < ActiveSupport::TestCase
     assert_equal Date.new(2027, 2, 28), result.next_close
   end
 
+  test "an intro rate applies until its expiry date, then the step-up rate" do
+    card = card_with_history(grace: false)
+    card.update!(apr: 0, after_intro_apr: 18.25, intro_apr_expires_on: Date.new(2026, 12, 26))
+
+    result = Projection.new(card, as_of: AS_OF).project(payment_amount: 500, payment_date: DUE)
+
+    # Only Dec 26-Jan 1 accrues: 7 days at 1000 (1500 less 500) x 0.0005.
+    assert_in_delta 3.5, result.projected_interest, 0.001
+    assert_equal 0, result.apr
+  end
+
+  test "the minimum scenario follows a percentage minimum" do
+    card = card_with_history(grace: true)
+    card.update!(minimum_payment: nil, minimum_payment_percent: 3, minimum_payment_floor: 10)
+
+    assert_equal 30, Projection.new(card, as_of: AS_OF).scenario_amount(:minimum, nil)
+  end
+
   private
     # The statement closed Dec 1 at 1000 (grace) or 1500 (no grace): a prior
     # statement of 500 was paid in full by Nov 25 in the first case only.
