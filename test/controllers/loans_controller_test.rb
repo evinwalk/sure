@@ -1525,7 +1525,60 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "shows the Sophtron balance sign select only for a Sophtron-linked loan" do
+    get edit_loan_path(@account)
+    assert_select "select[name='account[sophtron][balance_sign_override]']", count: 0
+
+    link_sophtron_loan
+    get edit_loan_path(@account)
+    assert_select "select[name='account[sophtron][balance_sign_override]']"
+  end
+
+  test "saving a Sophtron loan's balance sign applies it and re-signs transactions" do
+    sophtron_account = link_sophtron_loan
+
+    assert_enqueued_with(job: SophtronTransactionsReprocessJob) do
+      assert_enqueued_with(job: SyncJob) { patch_sophtron_sign "debt" }
+    end
+
+    assert_redirected_to @account
+    assert_equal "debt", sophtron_account.reload.balance_sign_override
+    assert_equal BigDecimal("400"), @account.reload.balance
+  end
+
+  test "a loan without Sophtron ignores the balance sign" do
+    assert_no_enqueued_jobs(only: SophtronTransactionsReprocessJob) { patch_sophtron_sign "debt" }
+
+    assert_redirected_to @account
+    assert_nil flash[:alert]
+  end
+
+  test "an unsupported loan balance sign is rejected and the saved one kept" do
+    sophtron_account = link_sophtron_loan
+    sophtron_account.update!(balance_sign_override: "debt")
+
+    patch_sophtron_sign "unsupported"
+
+    assert_equal I18n.t("loans.update.sophtron_balance_sign_error"), flash[:alert]
+    assert_equal "debt", sophtron_account.reload.balance_sign_override
+  end
+
   private
+    def link_sophtron_loan
+      item = @account.family.sophtron_items.create!(
+        name: "Sophtron", user_id: "developer-user", access_key: Base64.strict_encode64("secret-key")
+      )
+      sophtron_account = item.sophtron_accounts.create!(account_id: "loan_ui", name: "Loan", currency: "USD", balance: 400)
+      AccountProvider.create!(account: @account, provider: sophtron_account)
+      sophtron_account
+    end
+
+    def patch_sophtron_sign(value)
+      patch loan_path(@account), params: {
+        account: { name: @account.name, accountable_type: "Loan", sophtron: { balance_sign_override: value } }
+      }
+    end
+
     # The query of every period link in the chart card's picker.
     def period_link_queries
       chart_card = "##{ActionView::RecordIdentifier.dom_id(@account, :chart)}"

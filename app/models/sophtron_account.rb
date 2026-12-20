@@ -16,7 +16,7 @@
 # @attr [JSONB] raw_payload Raw account data from Sophtron API
 # @attr [JSONB] raw_transactions_payload Raw transaction data from Sophtron API
 # @attr [DateTime] last_updated When Sophtron last updated this account
-# @attr [String, nil] balance_sign_override Credit card meaning: "credit", "debt", or nil for automatic
+# @attr [String, nil] balance_sign_override Credit card and loan meaning: "credit", "debt", or nil for automatic
 # @attr [Boolean, nil] lender_signed Feed sign convention detected when the override is saved
 class SophtronAccount < ApplicationRecord
   include CurrencyNormalizable, Encryptable
@@ -86,13 +86,13 @@ class SophtronAccount < ApplicationRecord
     balance || available_balance || 0
   end
 
-  # Whether this credit card's feed signs amounts from the lender's side, with
+  # Whether this credit card or loan feed signs amounts from the lender's side, with
   # debt and charges positive. Automatic mode keeps the account-holder
   # convention.
   #
   # @return [Boolean]
   def lender_signed?
-    lender_signed == true && current_account&.accountable_type == "CreditCard"
+    lender_signed == true && current_account&.accountable_type.in?(%w[CreditCard Loan])
   end
 
   def institution_name

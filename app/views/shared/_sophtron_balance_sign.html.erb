@@ -1,0 +1,17 @@
+<%# locals: (form:, account:, scope:) %>
+
+<% sophtron_account = account.provider_account_for("SophtronAccount") if account.persisted? %>
+<% if sophtron_account %>
+  <div class="space-y-1">
+    <%= form.fields_for :sophtron, sophtron_account do |sophtron_form| %>
+      <%= sophtron_form.select :balance_sign_override,
+                               options_for_select([
+                                 [t("sophtron_balance_sign_auto", scope: scope), ""],
+                                 [t("sophtron_balance_sign_debt", scope: scope), "debt"],
+                                 [t("sophtron_balance_sign_credit", scope: scope), "credit"]
+                               ], sophtron_account.balance_sign_override),
+                               { label: t("sophtron_balance_sign_label", scope: scope) } %>
+    <% end %>
+    <p class="text-secondary text-xs"><%= t("sophtron_balance_sign_description", scope: scope) %></p>
+  </div>
+<% end %>

@@ -131,6 +131,25 @@ class SophtronAccountProcessorTest < ActiveSupport::TestCase
     assert_equal "reconciliation", historical_entry.entryable.kind
   end
 
+  test "loan balance sign override decides the sign, and automatic keeps negating" do
+    sophtron_account = create_sophtron_account(account_id: "loan_override", balance: BigDecimal("400"))
+    acct = link_account(accounts(:loan), sophtron_account)
+
+    {
+      [ "debt", 400 ] => 400,
+      [ "debt", -400 ] => 400,
+      [ "credit", 400 ] => -400,
+      [ "credit", -400 ] => -400,
+      [ nil, 400 ] => -400,
+      [ nil, -400 ] => 400
+    }.each do |(override, observed), expected|
+      sophtron_account.update!(balance: observed, balance_sign_override: override)
+      SophtronAccount::Processor.new(sophtron_account).process
+
+      assert_equal BigDecimal(expected), acct.reload.balance, "override=#{override.inspect} observed=#{observed}"
+    end
+  end
+
   private
     def create_sophtron_account(account_id:, balance:, balance_sign_override: nil)
       @item.sophtron_accounts.create!(

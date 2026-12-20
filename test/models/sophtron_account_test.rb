@@ -189,6 +189,17 @@ class SophtronAccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "a lender-signed loan feed is lender_signed, so its transactions keep their signs" do
+    Account.any_instance.stubs(:sync_later)
+    sophtron_account = build_sophtron_account
+    AccountProvider.create!(account: accounts(:loan), provider: sophtron_account)
+    sophtron_account.reload.update!(balance: 25)
+
+    sophtron_account.apply_balance_sign_override!("debt")
+
+    assert sophtron_account.lender_signed?
+  end
+
   private
     def build_sophtron_account
       item = families(:dylan_family).sophtron_items.create!(

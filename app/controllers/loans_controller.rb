@@ -1,5 +1,6 @@
 class LoansController < ApplicationController
   include AccountableResource
+  include SophtronBalanceSignSettings
 
   permitted_accountable_attributes(
     :id, :subtype, :rate_type, :interest_rate, :term_months, :initial_balance, :start_date,
@@ -15,6 +16,7 @@ class LoansController < ApplicationController
       render :edit, status: :unprocessable_entity
     else
       super
+      update_sophtron_settings if account_updated?
     end
   end
 
