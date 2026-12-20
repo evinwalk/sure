@@ -11,6 +11,8 @@
                 { label: true, prompt: t("loans.form.subtype_prompt"), include_blank: t("loans.form.none") } %>
     </div>
 
+    <%= render "shared/sophtron_balance_sign", form: form, account: account, scope: "loans.form" %>
+
     <%= render "shared/ruler", classes: "my-4" %>
 
     <div class="space-y-2"

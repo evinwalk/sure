@@ -4,7 +4,17 @@ en:
     edit:
       edit: Edit %{account}
       stale_rate_schedule: This form is out of date. Reload the loan and reapply your changes. Nothing has been saved.
+    update:
+      sophtron_balance_sign_error: Could not apply the Sophtron balance meaning.
     form:
+      sophtron_balance_sign_auto: Automatic
+      sophtron_balance_sign_credit: Credit (lender owes you)
+      sophtron_balance_sign_debt: Debt (you owe the lender)
+      sophtron_balance_sign_description: Use an override only when Sophtron reports
+        an ambiguous sign. Automatic continues negating loan balances and
+        transactions. An override also corrects this loan's transaction signs on the
+        next sync.
+      sophtron_balance_sign_label: Sophtron balance meaning
       interest_rate: Interest rate
       interest_rate_placeholder: '5.25'
       initial_balance: Original loan balance

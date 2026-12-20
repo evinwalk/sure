@@ -5,7 +5,7 @@
 # 2. Processing stored transactions to create Maybe Transaction records
 #
 # The processor handles currency normalization and sign conventions for
-# different account types. Credit cards can override the historical sign flip.
+# different account types. Credit cards and loans can override the historical sign flip.
 class SophtronAccount::Processor
   include CurrencyNormalizable
 
@@ -73,9 +73,8 @@ class SophtronAccount::Processor
     # Computes the linked Maybe Account's balance from Sophtron data.
     #
     # Handles sign conventions for different account types:
-    # - Credit cards negate the provider balance unless a balance sign
-    #   override says the amount is debt or a genuine credit
-    # - Loans always use inverted signs (negated)
+    # - Credit cards and loans negate the provider balance unless a balance
+    #   sign override says the amount is debt or a genuine credit
     # - Other account types use Sophtron's native sign convention
     #
     # @return [Array(Account, Numeric, String), nil] account, balance and currency
@@ -133,7 +132,7 @@ class SophtronAccount::Processor
     # Converts a Sophtron balance into Sure's stored sign.
     #
     # Sure stores liability debt as a positive amount. Automatic mode keeps
-    # the historical flip for credit cards and loans. An explicit credit card
+    # the historical flip for credit cards and loans. An explicit
     # override is authoritative because some Sophtron institutions already
     # report debt as positive and others report it as negative.
     #
@@ -141,7 +140,7 @@ class SophtronAccount::Processor
     # @param observed [Numeric] The provider balance
     # @return [Numeric] The balance to store
     def signed_balance(account, observed)
-      if account.accountable_type == "CreditCard"
+      if account.accountable_type.in?(%w[CreditCard Loan])
         case sophtron_account.balance_sign_override
         when "credit"
           -observed.abs
@@ -150,8 +149,6 @@ class SophtronAccount::Processor
         else
           -observed
         end
-      elsif account.accountable_type == "Loan"
-        -observed
       else
         observed
       end
