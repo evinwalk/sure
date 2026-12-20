@@ -376,4 +376,19 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "button[form=?]", dom_id(@account, :logo_options)
   end
+
+  test "a renamed Plaid account keeps its name through later Plaid syncs" do
+    plaid_account = plaid_accounts(:one)
+    account = accounts(:connected)
+    AccountProvider.find_or_create_by!(account: account, provider: plaid_account)
+
+    PlaidAccount::Processor.new(plaid_account).process
+    assert_equal plaid_account.name, account.reload.name, "an unlocked name follows the bank"
+
+    patch depository_path(account), params: { account: { name: "Bills checking", accountable_type: "Depository" } }
+    PlaidAccount::Processor.new(plaid_account).process
+
+    assert_equal "Bills checking", account.reload.name
+    assert account.locked?(:name)
+  end
 end
